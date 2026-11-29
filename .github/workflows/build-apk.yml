@@ -1,12 +1,20 @@
-name: Build APK
+name: Build APK and Release
 on:
   push:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Get the code
+        uses: actions/checkout@v4
+      - name: Check project files
+        run: |
+          ls -la
+          test -f www/index.html && echo "www/index.html OK"
+          test -f assets/icon-only.png && echo "assets OK"
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -14,12 +22,30 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - run: npm install
-      - run: npx cap add android
-      - run: npx capacitor-assets generate --android --iconBackgroundColor '#0f0c24' --splashBackgroundColor '#0f0c24'
-      - run: npx cap sync android
-      - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - name: Install packages
+        run: npm install
+      - name: Create Android project
+        run: npx cap add android
+      - name: Make icons
+        run: npx capacitor-assets generate --android --iconBackgroundColor '#26362d' --splashBackgroundColor '#26362d'
+      - name: Sync app files
+        run: npx cap sync android
+      - name: Build APK
+        run: cd android && chmod +x gradlew && ./gradlew assembleDebug --stacktrace
+      - name: Find APK
+        run: |
+          ls -la android/app/build/outputs/apk/debug
+          cp android/app/build/outputs/apk/debug/app-debug.apk FizzyWallet.apk
+          ls -la FizzyWallet.apk
       - uses: actions/upload-artifact@v4
         with:
           name: FizzyWallet-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: FizzyWallet.apk
+          if-no-files-found: error
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.3.${{ github.run_number }}
+          name: Fizzy Wallet v1.3.${{ github.run_number }}
+          files: FizzyWallet.apk
+          fail_on_unmatched_files: true
+          generate_release_notes: true
